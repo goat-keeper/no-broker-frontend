@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { formatPrice } from '../data/properties';
+import { formatPrice } from '../data/property-display';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 

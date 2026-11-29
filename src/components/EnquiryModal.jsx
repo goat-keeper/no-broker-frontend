@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createEnquiry } from '../api/enquiries';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
+import { queryKeys } from '../queryKeys';
 
 export default function EnquiryModal({ property, onClose }) {
   const { user } = useAuth();
-  const { addEnquiry, showToast } = useApp();
+  const { showToast } = useApp();
+  const queryClient = useQueryClient();
   const [name, setName] = useState(user?.fullname ?? '');
   const [phone, setPhone] = useState(user?.phoneNumber ?? '');
   const [message, setMessage] = useState("I'm interested in this property. Is it still available?");
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!sent) return undefined;
@@ -17,23 +23,42 @@ export default function EnquiryModal({ property, onClose }) {
     return () => window.clearTimeout(timeoutId);
   }, [sent, onClose]);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    addEnquiry({
-      propertyId: property.id,
-      propertyTitle: property.title,
-      propertyCity: property.city,
-      propertyLocality: property.locality,
-      propertyImage: property.coverImage,
-      propertyType: property.listingType,
-      propertyPrice: property.price,
-      senderName: name,
-      senderPhone: phone,
-      message,
-      ownerName: property.ownerName,
-    });
-    setSent(true);
-    showToast('Enquiry sent successfully!');
+    setSaving(true);
+    setError('');
+    try {
+      await createEnquiry({
+        propertyId: property.id,
+        name,
+        phone,
+        message,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['enquiries', user?.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.property(property.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.similarProperties(property.id),
+        }),
+        queryClient.invalidateQueries({ queryKey: ['properties'] }),
+        queryClient.invalidateQueries({ queryKey: ['managedProperties'] }),
+      ]);
+      setSent(true);
+      showToast('Enquiry sent successfully!');
+    } catch (submitError) {
+      const responseMessage = submitError.response?.data?.message;
+      setError(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(', ')
+          : responseMessage || 'Could not send your enquiry. Please try again.'
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -65,18 +90,6 @@ export default function EnquiryModal({ property, onClose }) {
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-        </div>
-
-        <div className="mx-6 mt-4 flex items-center gap-3 rounded-xl bg-[#F7F7F5] p-3">
-          <img
-            src={property.coverImage}
-            alt={property.title}
-            className="h-14 w-14 rounded-lg object-cover"
-          />
-          <div className="min-w-0">
-            <p className="line-clamp-1 text-sm font-medium text-[#222222]">{property.title}</p>
-            <p className="text-xs text-[#717171]">{property.locality}, {property.city}</p>
-          </div>
         </div>
 
         {sent ? (
@@ -131,11 +144,13 @@ export default function EnquiryModal({ property, onClose }) {
                 className="w-full resize-none rounded-xl border border-[#E5E5E5] px-4 py-3 text-sm text-[#222222] placeholder-[#717171] transition-all focus:border-[#E85D4A] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]/30"
               />
             </div>
+            {error && <p role="alert" className="rounded-xl bg-[#E85D4A]/5 px-3 py-2 text-sm text-[#E85D4A]">{error}</p>}
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#E85D4A] py-3.5 font-semibold text-white transition-colors hover:bg-[#cf4a38]"
+              disabled={saving}
+              className="w-full rounded-xl bg-[#E85D4A] py-3.5 font-semibold text-white transition-colors hover:bg-[#cf4a38] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Send Enquiry
+              {saving ? 'Sending...' : 'Send Enquiry'}
             </button>
           </form>
         )}

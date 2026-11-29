@@ -1,27 +1,43 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { searchProperties } from '../api/properties';
 import EmptyState from '../components/EmptyState';
 import PropertyCard from '../components/PropertyCard';
-import { useApp } from '../context/AppContext';
+import { queryKeys } from '../queryKeys';
 
 const LISTING_TYPES = [
   { value: 'buy', label: 'Buy' },
   { value: 'rent', label: 'Rent' },
 ];
-
 const CITIES = ['Mumbai', 'Pune', 'Bangalore', 'Delhi', 'Hyderabad', 'Chennai'];
+const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG', 'Plot'];
+const FURNISHING_OPTIONS = ['Fully Furnished', 'Semi Furnished', 'Unfurnished'];
 const BEDROOM_OPTIONS = [1, 2, 3, 4, 5];
+const PAGE_SIZE = 12;
+const PAGE_BUTTON_COUNT = 5;
 const SORT_OPTIONS = [
   { value: 'recommended', label: 'Recommended' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },
 ];
 
-export function PropertyResultsPage({ defaultType }) {
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { managedProperties } = useApp();
+const RENT_BUDGETS = [
+  ['0-10000', 'Under ₹10k'],
+  ['10000-20000', '₹10k–₹20k'],
+  ['20000-40000', '₹20k–₹40k'],
+  ['40000-75000', '₹40k–₹75k'],
+  ['75000+', '₹75k+'],
+];
+const SALE_BUDGETS = [
+  ['0-5000000', 'Under ₹50L'],
+  ['5000000-10000000', '₹50L–₹1Cr'],
+  ['10000000-30000000', '₹1Cr–₹3Cr'],
+  ['30000000+', '₹3Cr+'],
+];
 
+export function PropertyResultsPage({ defaultType }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedType = searchParams.get('type') || defaultType || 'buy';
   const activeType = LISTING_TYPES.some(option => option.value === requestedType)
     ? requestedType
@@ -32,53 +48,70 @@ export function PropertyResultsPage({ defaultType }) {
   const furnishingFilter = searchParams.get('furnishing') || '';
   const budgetFilter = searchParams.get('budget') || '';
   const sortBy = searchParams.get('sort') || 'recommended';
-  const [cityDraft, setCityDraft] = useState(cityFilter);
-  const propertyTypes = [...new Set(managedProperties.map(property => property.propertyType))].sort();
-  useEffect(() => setCityDraft(cityFilter), [cityFilter]);
-
-  const properties = managedProperties.filter(property => {
-    if (property.status !== 'available') return false;
-    if (activeType === 'buy' && property.listingType !== 'sale') return false;
-    if (activeType === 'rent' && property.listingType !== 'rent') return false;
-    if (cityFilter) {
-      const location = `${property.city} ${property.locality}`.toLowerCase();
-      if (!location.includes(cityFilter.trim().toLowerCase())) return false;
-    }
-    if (propertyTypeFilter && property.propertyType !== propertyTypeFilter) return false;
-    if (bedroomsFilter && property.bedrooms !== Number(bedroomsFilter)) return false;
-    if (furnishingFilter && property.furnishing !== furnishingFilter) return false;
-    if (budgetFilter && !matchesBudget(property.price, budgetFilter)) return false;
-    return true;
+  const requestedPage = Number(searchParams.get('page') || 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+    ? requestedPage
+    : 1;
+  const [cityDraftState, setCityDraftState] = useState({
+    filter: cityFilter,
+    value: cityFilter,
   });
-  if (sortBy === 'price-asc') properties.sort((first, second) => first.price - second.price);
-  if (sortBy === 'price-desc') properties.sort((first, second) => second.price - first.price);
+  const cityDraft = cityDraftState.filter === cityFilter
+    ? cityDraftState.value
+    : cityFilter;
+
+  const filters = {
+    listingType: activeType === 'buy' ? 'sale' : 'rent',
+    city: cityFilter,
+    propertyType: propertyTypeFilter,
+    bedrooms: bedroomsFilter,
+    furnishing: furnishingFilter,
+    budget: budgetFilter,
+    sort: sortBy,
+    page,
+    limit: PAGE_SIZE,
+  };
+  const propertiesQuery = useQuery({
+    queryKey: queryKeys.properties(filters),
+    queryFn: () => searchProperties(filters),
+  });
+  const properties = propertiesQuery.data?.properties ?? [];
+  const pagination = propertiesQuery.data?.pagination;
+  const totalPages = pagination?.totalPages ?? 0;
+
+  useEffect(() => {
+    if (page > Math.max(totalPages, 1)) {
+      const params = new URLSearchParams(searchParams);
+      if (totalPages <= 1) params.delete('page');
+      else params.set('page', String(totalPages));
+      setSearchParams(params, { replace: true });
+    }
+  }, [page, totalPages, searchParams, setSearchParams]);
 
   function updateFilters(key, value) {
     const params = new URLSearchParams(searchParams);
-    if (!params.has('type')) {
-      params.set('type', activeType);
-    }
-    if (value) {
-      params.set(key, value);
-    } else {
-      params.delete(key);
-    }
-    const query = params.toString();
-    navigate(`/properties${query ? `?${query}` : ''}`, { replace: true });
+    if (!params.has('type')) params.set('type', activeType);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    if (key !== 'page') params.delete('page');
+    setSearchParams(params, { replace: true });
   }
 
   function selectListingType(type) {
     const params = new URLSearchParams(searchParams);
     params.set('type', type);
-    const query = params.toString();
-    navigate(`/properties${query ? `?${query}` : ''}`, { replace: true });
+    params.delete('budget');
+    params.delete('page');
+    setSearchParams(params, { replace: true });
   }
 
   const cityLabel = cityFilter || 'All Cities';
   const title = activeType === 'rent'
     ? `Homes for Rent in ${cityLabel}`
     : `Properties for Sale in ${cityLabel}`;
-  const furnishingOptions = [...new Set(managedProperties.map(property => property.furnishing))].sort();
+  const budgets = activeType === 'rent' ? RENT_BUDGETS : SALE_BUDGETS;
+  const pageNumbers = getPageNumbers(totalPages, page);
+  const errorMessage = getErrorMessage(propertiesQuery.error);
 
   return (
     <div className="min-h-[70vh]">
@@ -112,7 +145,10 @@ export function PropertyResultsPage({ defaultType }) {
               <input
                 type="search"
                 value={cityDraft}
-                onChange={event => setCityDraft(event.target.value)}
+                onChange={event => setCityDraftState({
+                  filter: cityFilter,
+                  value: event.target.value,
+                })}
                 placeholder="City or locality..."
                 aria-label="City or locality"
                 className="h-10 min-w-0 flex-1 rounded-xl border border-[#E5E5E5] px-3 text-sm text-[#222222] outline-none focus:border-[#E85D4A] focus:ring-2 focus:ring-[#E85D4A]/20"
@@ -124,7 +160,7 @@ export function PropertyResultsPage({ defaultType }) {
                 className="h-10 rounded-xl border border-[#E5E5E5] bg-white px-3 text-sm text-[#222222] outline-none focus:border-[#E85D4A] focus:ring-2 focus:ring-[#E85D4A]/20"
               >
                 <option value="">All Types</option>
-                {propertyTypes.map(type => <option key={type} value={type}>{type}</option>)}
+                {PROPERTY_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
               </select>
               <button
                 type="submit"
@@ -153,7 +189,16 @@ export function PropertyResultsPage({ defaultType }) {
               className="h-9 rounded-full border border-[#E5E5E5] bg-white px-3 text-sm text-[#717171] outline-none hover:border-[#BDBDBD]"
             >
               <option value="">Furnishing</option>
-              {furnishingOptions.map(type => <option key={type} value={type}>{type}</option>)}
+              {FURNISHING_OPTIONS.map(type => <option key={type} value={type}>{type}</option>)}
+            </select>
+            <select
+              value={budgetFilter}
+              onChange={event => updateFilters('budget', event.target.value)}
+              aria-label={activeType === 'rent' ? 'Monthly budget' : 'Price range'}
+              className="h-9 rounded-full border border-[#E5E5E5] bg-white px-3 text-sm text-[#717171] outline-none hover:border-[#BDBDBD]"
+            >
+              <option value="">Any Budget</option>
+              {budgets.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
             {CITIES.map(city => (
               <button
@@ -162,7 +207,7 @@ export function PropertyResultsPage({ defaultType }) {
                 aria-pressed={cityFilter.toLowerCase() === city.toLowerCase()}
                 onClick={() => {
                   const nextCity = cityFilter.toLowerCase() === city.toLowerCase() ? '' : city;
-                  setCityDraft(nextCity);
+                  setCityDraftState({ filter: nextCity, value: nextCity });
                   updateFilters('city', nextCity);
                 }}
                 className={`h-9 rounded-full border px-3 text-sm transition-colors ${
@@ -184,7 +229,7 @@ export function PropertyResultsPage({ defaultType }) {
             <div>
               <h1 className="text-lg font-bold text-[#222222]">{title}</h1>
               <p className="mt-0.5 text-xs text-[#717171]">
-                {properties.length} {properties.length === 1 ? 'property' : 'properties'} found
+                {pagination?.total ?? 0} {(pagination?.total ?? 0) === 1 ? 'property' : 'properties'} found
               </p>
             </div>
             <label className="flex items-center gap-2 text-sm text-[#717171]">
@@ -199,7 +244,12 @@ export function PropertyResultsPage({ defaultType }) {
               </select>
             </label>
           </div>
-          {properties.length === 0 ? (
+
+          {propertiesQuery.isPending ? (
+            <p className="py-16 text-center text-sm text-[#717171]" role="status">Loading properties...</p>
+          ) : propertiesQuery.isError ? (
+            <p className="rounded-xl bg-white p-5 text-sm text-[#b83e30]" role="alert">{errorMessage}</p>
+          ) : properties.length === 0 ? (
             <EmptyState
               title="No properties match those filters"
               description="Try changing your listing type, location, property type, or budget."
@@ -207,11 +257,49 @@ export function PropertyResultsPage({ defaultType }) {
               actionTo="/properties"
             />
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {properties.map(property => (
-                <PropertyCard key={property.id} property={property} />
-              ))}
-            </div>
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {properties.map(property => (
+                  <PropertyCard key={property.id} property={property} />
+                ))}
+              </div>
+              {totalPages > 1 && (
+                <nav className="mt-6 flex items-center justify-center gap-2" aria-label="Property result pages">
+                  <button
+                    type="button"
+                    onClick={() => updateFilters('page', String(page - 1))}
+                    disabled={page === 1}
+                    className="rounded-lg border border-[#E5E5E5] px-3 py-2 text-sm text-[#717171] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  {pageNumbers.map(pageNumber => (
+                    <button
+                      key={pageNumber}
+                      type="button"
+                      onClick={() => updateFilters('page', String(pageNumber))}
+                      aria-current={pageNumber === page ? 'page' : undefined}
+                      aria-label={`Page ${pageNumber}`}
+                      className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-medium ${
+                        pageNumber === page
+                          ? 'border-[#E85D4A] bg-[#E85D4A] text-white'
+                          : 'border-[#E5E5E5] text-[#717171] hover:border-[#222222]'
+                      }`}
+                    >
+                      {pageNumber}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => updateFilters('page', String(page + 1))}
+                    disabled={page === totalPages}
+                    className="rounded-lg border border-[#E5E5E5] px-3 py-2 text-sm text-[#717171] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -219,17 +307,23 @@ export function PropertyResultsPage({ defaultType }) {
   );
 }
 
-function matchesBudget(price, range) {
-  if (range.endsWith('+')) {
-    const minimum = Number(range.slice(0, -1));
-    return Number.isFinite(minimum) && price >= minimum;
-  }
-
-  const [minimum, maximum, ...extra] = range.split('-').map(Number);
-  return extra.length === 0 &&
-    Number.isFinite(minimum) &&
-    Number.isFinite(maximum) &&
-    minimum <= price &&
-    price < maximum;
+function getPageNumbers(totalPages, currentPage) {
+  const pageCount = Math.min(totalPages, PAGE_BUTTON_COUNT);
+  const firstPage = Math.max(
+    1,
+    Math.min(
+      currentPage - Math.floor(PAGE_BUTTON_COUNT / 2),
+      totalPages - pageCount + 1
+    )
+  );
+  return Array.from({ length: pageCount }, (_, index) => firstPage + index);
 }
 
+function getErrorMessage(error) {
+  const message = error?.response?.data?.message;
+  return Array.isArray(message)
+    ? message.join(', ')
+    : typeof message === 'string'
+      ? message
+      : 'Could not load properties. Please try again.';
+}

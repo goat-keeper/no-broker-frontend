@@ -1,35 +1,63 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { getProperty, getSimilarProperties } from '../api/properties';
+import EnquiryModal from '../components/EnquiryModal';
 import PropertyCard from '../components/PropertyCard';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { formatPriceFull } from '../data/properties';
+import { formatPriceFull } from '../data/property-display';
+import { queryKeys } from '../queryKeys';
 
 export default function PropertyDetail() {
   const { propertyId } = useParams();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
+  const propertyQuery = useQuery({
+    queryKey: queryKeys.property(propertyId),
+    queryFn: () => getProperty(propertyId),
+    enabled: Boolean(propertyId),
+    retry: false,
+  });
+  const similarQuery = useQuery({
+    queryKey: queryKeys.similarProperties(propertyId),
+    queryFn: () => getSimilarProperties(propertyId),
+    enabled: Boolean(propertyQuery.data?.id),
+  });
   const {
     favorites,
     toggleFavorite,
     favoritePendingIds,
     favoritesLoading,
-    managedProperties,
   } = useApp();
   const [activeImage, setActiveImage] = useState(0);
   const [showAllDesc, setShowAllDesc] = useState(false);
   const [showAllPhotos, setShowAllPhotos] = useState(false);
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
 
-  const property = managedProperties.find(
-    item => item.id === propertyId && item.status === 'available'
-  );
+  const property = propertyQuery.data;
+  const propertyNotFound = propertyQuery.error?.response?.status === 404;
 
-  if (!property) {
+  if (propertyQuery.isPending) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center" role="status">
+        <span className="text-sm text-[#717171]">Loading property...</span>
+      </div>
+    );
+  }
+
+  if (propertyQuery.isError || !property) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
         <div className="mb-4 text-6xl" aria-hidden="true">⌂</div>
-        <h1 className="mb-2 text-2xl font-bold text-[#222222]">This property is no longer available.</h1>
-        <p className="mb-6 text-[#717171]">It may have been rented, sold, or removed.</p>
+        <h1 className="mb-2 text-2xl font-bold text-[#222222]">
+          {propertyNotFound ? 'This property is no longer available.' : 'Could not load this property.'}
+        </h1>
+        <p className="mb-6 text-[#717171]">
+          {propertyNotFound
+            ? 'It may have been rented, sold, or removed.'
+            : 'Please try again in a moment.'}
+        </p>
         <Link to="/properties" className="rounded-xl bg-[#E85D4A] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#cf4a38]">
           Explore properties
         </Link>
@@ -41,14 +69,7 @@ export default function PropertyDetail() {
   const activeImageIndex = activeImage % images.length;
   const fav = favorites.includes(property.id);
   const favoritePending = favoritePendingIds.includes(property.id);
-  const similar = managedProperties
-    .filter(item => (
-      item.status === 'available' &&
-      item.id !== property.id &&
-      item.listingType === property.listingType &&
-      item.city === property.city
-    ))
-    .slice(0, 4);
+  const similar = similarQuery.data ?? [];
   const visibleImages = showAllPhotos ? images : images.slice(0, 4);
 
   function toggleSaved() {
@@ -61,13 +82,22 @@ export default function PropertyDetail() {
     toggleFavorite(property.id);
   }
 
+  function openEnquiry() {
+    if (loading) return;
+    if (!user) {
+      navigate('/login', { state: { from: `/properties/${property.id}` } });
+      return;
+    }
+    setEnquiryOpen(true);
+  }
+
   return (
     <div className="min-h-screen bg-white pb-28 md:pb-0">
       <div className="mx-auto max-w-7xl px-4 pb-3 pt-6 sm:px-6 lg:px-8">
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-[#717171]">
           <Link to="/" className="hover:text-[#222222]">Home</Link>
           <span>/</span>
-          <Link to={`/properties?type=${property.listingType}`} className="capitalize hover:text-[#222222]">{property.listingType}</Link>
+          <Link to={`/properties?type=${property.listingType === 'sale' ? 'buy' : 'rent'}`} className="capitalize hover:text-[#222222]">{property.listingType}</Link>
           <span>/</span>
           <Link to={`/properties?city=${encodeURIComponent(property.city)}`} className="hover:text-[#222222]">{property.city}</Link>
           <span>/</span>
@@ -260,32 +290,40 @@ export default function PropertyDetail() {
                   </span>
                 )}
               </div>
-              <div className="border-b border-[#E5E5E5] p-5">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#717171]">Listed by</p>
-                <div className="flex items-center gap-3">
-                  <img
-                    src={property.ownerAvatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&h=80&fit=crop&auto=format'}
-                    alt={property.ownerName || 'Property owner'}
-                    className="h-10 w-10 rounded-full object-cover"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-[#222222]">{property.ownerName || 'Property Owner'}</p>
-                    <p className="text-xs text-[#717171]">Property Owner</p>
+              {(property.ownerName || property.ownerPhone || property.ownerAvatar) && (
+                <div className="border-b border-[#E5E5E5] p-5">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#717171]">Listed by</p>
+                  <div className="flex items-center gap-3">
+                    {property.ownerAvatar && (
+                      <img
+                        src={property.ownerAvatar}
+                        alt={property.ownerName || 'Property owner'}
+                        className="h-10 w-10 rounded-full object-cover"
+                      />
+                    )}
+                    <div>
+                      {property.ownerName && <p className="text-sm font-semibold text-[#222222]">{property.ownerName}</p>}
+                      <p className="text-xs text-[#717171]">Property owner</p>
+                    </div>
                   </div>
-                </div>
-                {property.ownerPhone && (
-                  <a
-                    href={`tel:${property.ownerPhone.replace(/\s/g, '')}`}
-                    className="mt-4 flex min-h-11 items-center rounded-lg text-lg font-semibold text-[#222222] underline decoration-[#E85D4A] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#E85D4A]"
+                  {property.ownerPhone && (
+                    <a
+                      href={`tel:${property.ownerPhone.replace(/\s/g, '')}`}
+                      className="mt-4 flex min-h-11 items-center rounded-lg text-lg font-semibold text-[#222222] underline decoration-[#E85D4A] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#E85D4A]"
+                    >
+                      {property.ownerPhone}
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openEnquiry}
+                    disabled={loading}
+                    className="mt-3 min-h-11 w-full rounded-xl bg-[#E85D4A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#cf4a38] disabled:opacity-60"
                   >
-                    {property.ownerPhone}
-                  </a>
-                )}
-                <p className="mt-2 text-sm text-[#717171]">Contact the owner for further details.</p>
-                {property.ownerPhoneNote && (
-                  <p className="mt-1 text-xs text-[#717171]">{property.ownerPhoneNote}</p>
-                )}
-              </div>
+                    Send Enquiry
+                  </button>
+                </div>
+              )}
               <div className="p-5">
                 <button
                   type="button"
@@ -313,7 +351,9 @@ export default function PropertyDetail() {
           </section>
         )}
       </div>
-
+      {enquiryOpen && (
+        <EnquiryModal property={property} onClose={() => setEnquiryOpen(false)} />
+      )}
     </div>
   );
 }

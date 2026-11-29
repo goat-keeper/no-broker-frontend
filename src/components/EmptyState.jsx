@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 export default function EmptyState({ icon, title, description, actionLabel, actionTo, onAction }) {
   return (
     <div className="flex flex-col items-center justify-center py-24 px-6 text-center">

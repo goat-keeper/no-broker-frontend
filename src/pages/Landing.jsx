@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import PropertyCard from '../components/PropertyCard';
-import { CITIES, PROPERTY_TYPE_IMAGES } from '../data/properties';
+import { CITIES, PROPERTY_TYPE_IMAGES } from '../data/property-display';
 import { useAuth } from '../context/AuthContext';
-import { useApp } from '../context/AppContext';
+import { searchProperties } from '../api/properties';
+import { queryKeys } from '../queryKeys';
 
-const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG'];
+const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG', 'Plot'];
 
 export default function Landing() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
-  const { managedProperties } = useApp();
+  const recentPropertiesQuery = useQuery({
+    queryKey: queryKeys.properties({ limit: 6, sort: 'recommended' }),
+    queryFn: () => searchProperties({ limit: 6, sort: 'recommended' }),
+  });
   const [intent, setIntent] = useState('rent');
   const [city, setCity] = useState('');
   const [propertyType, setPropertyType] = useState('');
@@ -39,9 +44,7 @@ export default function Landing() {
     }
   }
 
-  const recentProperties = managedProperties
-    .filter(property => property.status === 'available')
-    .slice(0, 6);
+  const recentProperties = recentPropertiesQuery.data?.properties ?? [];
 
   return (
     <div>
@@ -187,7 +190,7 @@ export default function Landing() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
                   <div className="absolute bottom-0 left-0 right-0 p-4">
                     <p className="text-white font-semibold text-sm">{c.name}</p>
-                    <p className="text-white/70 text-xs">{c.count.toLocaleString()} properties</p>
+                    <p className="text-white/70 text-xs">Explore listings</p>
                   </div>
                 </Link>
               );
@@ -307,11 +310,23 @@ export default function Landing() {
             </Link>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {recentProperties.map(p => (
-              <PropertyCard key={p.id} property={p} />
-            ))}
-          </div>
+          {recentPropertiesQuery.isPending ? (
+            <p className="text-center text-sm text-[#717171]" role="status">Loading recent listings...</p>
+          ) : recentPropertiesQuery.isError ? (
+            <p className="text-center text-sm text-[#b83e30]" role="alert">
+              Could not load recent listings. Please try again.
+            </p>
+          ) : recentProperties.length === 0 ? (
+            <p className="text-center text-sm text-[#717171]">
+              No properties are available yet. Check back soon.
+            </p>
+          ) : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {recentProperties.map(property => (
+                <PropertyCard key={property.id} property={property} />
+              ))}
+            </div>
+          )}
 
           <div className="mt-8 text-center">
             <Link

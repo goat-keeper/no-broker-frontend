@@ -18,11 +18,9 @@ import {
 } from '../api/favorites';
 import {
   createProperty as createPropertyRequest,
-  getMyProperties,
 } from '../api/properties';
 import { queryKeys } from '../queryKeys';
 import { useAuth } from './AuthContext';
-import { MOCK_ENQUIRIES, MOCK_PROPERTIES } from '../data/properties';
 
 const AppContext = createContext(undefined);
 
@@ -36,27 +34,12 @@ export const AppProvider = ({ children }) => {
     enabled: Boolean(userId),
     retry: false,
   });
-  const managedPropertiesQuery = useQuery({
-    queryKey: queryKeys.managedProperties(userId),
-    queryFn: getMyProperties,
-    enabled: Boolean(userId),
-    retry: false,
-  });
   const [favoritePendingIds, setFavoritePendingIds] = useState([]);
-  const [enquiries, setEnquiries] = useState(MOCK_ENQUIRIES);
-  const [propertyOverrides, setPropertyOverrides] = useState({});
   const [toasts, setToasts] = useState([]);
   const pendingFavoriteIds = useRef(new Set());
   const favoriteProperties = favoritesQuery.data ?? [];
   const favorites = favoriteProperties.map(property => property.id);
   const favoritesLoading = Boolean(userId && favoritesQuery.isPending);
-  const managedProperties = [
-    ...(managedPropertiesQuery.data ?? []),
-    ...MOCK_PROPERTIES,
-  ].map(property => ({
-    ...property,
-    ...(propertyOverrides[property.id] ?? {}),
-  }));
   const favoritesError = favoritesQuery.error
     ? typeof favoritesQuery.error.response?.data?.message === 'string'
       ? favoritesQuery.error.response.data.message
@@ -68,23 +51,13 @@ export const AppProvider = ({ children }) => {
     [favorites]
   );
 
-  const addEnquiry = useCallback(enquiry => {
-    const newEnquiry = {
-      ...enquiry,
-      id: globalThis.crypto.randomUUID(),
-      date: new Date().toISOString().slice(0, 10),
-      status: 'new',
-    };
-    setEnquiries(currentEnquiries => [newEnquiry, ...currentEnquiries]);
-  }, []);
-
   const createPropertyMutation = useMutation({
     mutationFn: ({ propertyData }) => createPropertyRequest(propertyData),
-    onSuccess: (property, { userId: mutationUserId }) => {
-      queryClient.setQueryData(
-        queryKeys.managedProperties(mutationUserId),
-        currentProperties => [property, ...(currentProperties ?? [])]
-      );
+    onSuccess: (_property, { userId: mutationUserId }) => {
+      queryClient.invalidateQueries({
+        queryKey: ['managedProperties', mutationUserId],
+      });
+      queryClient.invalidateQueries({ queryKey: ['properties'] });
     },
   });
 
@@ -92,20 +65,6 @@ export const AppProvider = ({ children }) => {
     propertyData => createPropertyMutation.mutateAsync({ propertyData, userId }),
     [createPropertyMutation, userId]
   );
-
-  const updateManagedProperty = useCallback((propertyId, updates) => {
-    setPropertyOverrides(currentOverrides => ({
-      ...currentOverrides,
-      [propertyId]: { ...currentOverrides[propertyId], ...updates },
-    }));
-  }, []);
-
-  const updatePropertyStatus = useCallback((propertyId, status) => {
-    setPropertyOverrides(currentOverrides => ({
-      ...currentOverrides,
-      [propertyId]: { ...currentOverrides[propertyId], status },
-    }));
-  }, []);
 
   const dismissToast = useCallback(toastId => {
     setToasts(currentToasts => currentToasts.filter(toast => toast.id !== toastId));
@@ -177,22 +136,11 @@ export const AppProvider = ({ children }) => {
         favoritePendingIds,
         favoritesLoading,
         favoritesError,
-        enquiries,
-        managedProperties,
-        managedPropertiesLoading: Boolean(userId && managedPropertiesQuery.isPending),
-        managedPropertiesError: managedPropertiesQuery.error
-          ? typeof managedPropertiesQuery.error.response?.data?.message === 'string'
-            ? managedPropertiesQuery.error.response.data.message
-            : 'Could not load your properties. Please try again.'
-          : null,
         addingProperty: createPropertyMutation.isPending,
         toasts,
         isFavorite,
         toggleFavorite,
-        addEnquiry,
         addManagedProperty,
-        updateManagedProperty,
-        updatePropertyStatus,
         showToast,
         dismissToast,
       }}
