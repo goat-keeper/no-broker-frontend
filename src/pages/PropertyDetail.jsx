@@ -9,7 +9,13 @@ export default function PropertyDetail() {
   const { propertyId } = useParams();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const { favorites, toggleFavorite, showToast, managedProperties } = useApp();
+  const {
+    favorites,
+    toggleFavorite,
+    favoritePendingIds,
+    favoritesLoading,
+    managedProperties,
+  } = useApp();
   const [activeImage, setActiveImage] = useState(0);
   const [showAllDesc, setShowAllDesc] = useState(false);
   const [showAllPhotos, setShowAllPhotos] = useState(false);
@@ -34,6 +40,7 @@ export default function PropertyDetail() {
   const images = property.images?.length ? property.images : [property.coverImage];
   const activeImageIndex = activeImage % images.length;
   const fav = favorites.includes(property.id);
+  const favoritePending = favoritePendingIds.includes(property.id);
   const similar = managedProperties
     .filter(item => (
       item.status === 'available' &&
@@ -52,7 +59,6 @@ export default function PropertyDetail() {
     }
 
     toggleFavorite(property.id);
-    showToast(fav ? 'Removed from saved' : 'Saved!', fav ? 'info' : 'success');
   }
 
   return (
@@ -82,7 +88,7 @@ export default function PropertyDetail() {
                 <button
                   type="button"
                   onClick={toggleSaved}
-                  disabled={loading}
+                  disabled={loading || favoritesLoading || favoritePending}
                   aria-pressed={fav}
                   aria-label={fav ? 'Remove from saved properties' : 'Save property'}
                   className="absolute right-4 top-4 flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium shadow-md transition-all hover:shadow-lg disabled:opacity-60"
@@ -284,7 +290,7 @@ export default function PropertyDetail() {
                 <button
                   type="button"
                   onClick={toggleSaved}
-                  disabled={loading}
+                  disabled={loading || favoritesLoading || favoritePending}
                   aria-pressed={fav}
                   aria-label={fav ? 'Remove from saved properties' : 'Save property'}
                   className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 py-3 font-semibold transition-all disabled:opacity-60 ${fav ? 'border-[#E85D4A] text-[#E85D4A]' : 'border-[#E5E5E5] text-[#222222] hover:border-[#222222]'}`}

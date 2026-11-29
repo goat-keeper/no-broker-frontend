@@ -6,8 +6,14 @@ import { useApp } from '../context/AppContext';
 export default function PropertyCard({ property, className = '' }) {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const { isFavorite, toggleFavorite, showToast } = useApp();
+  const {
+    isFavorite,
+    toggleFavorite,
+    favoritePendingIds,
+    favoritesLoading,
+  } = useApp();
   const fav = isFavorite(property.id);
+  const favoritePending = favoritePendingIds.includes(property.id);
   const destination = `/properties/${property.id}`;
 
   function handleFav(e) {
@@ -20,7 +26,6 @@ export default function PropertyCard({ property, className = '' }) {
     }
 
     toggleFavorite(property.id);
-    showToast(fav ? 'Removed from saved' : 'Saved to favorites', fav ? 'info' : 'success');
   }
 
   return (
@@ -45,8 +50,10 @@ export default function PropertyCard({ property, className = '' }) {
         </div>
         {/* Favorite */}
         <button
+          type="button"
           onClick={handleFav}
-          className="absolute top-3 right-3 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+          disabled={loading || favoritesLoading || favoritePending}
+          className="absolute top-3 right-3 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-transform disabled:opacity-60"
           aria-label={fav ? 'Remove from saved' : 'Save property'}
         >
           <svg

@@ -1,13 +1,16 @@
 import { Link } from 'react-router-dom';
 import EmptyState from '../components/EmptyState';
 import PropertyCard from '../components/PropertyCard';
-import { MOCK_PROPERTIES } from '../data/properties';
 import { useAuth } from '../context/AuthContext';
-
-const DEMO_FAVORITE_PROPERTY_IDS = ['2', '4', '6', '9'];
+import { useApp } from '../context/AppContext';
 
 export default function Favorites() {
   const { user, loading } = useAuth();
+  const {
+    favoriteProperties,
+    favoritesLoading,
+    favoritesError,
+  } = useApp();
 
   if (loading) {
     return (
@@ -32,10 +35,15 @@ export default function Favorites() {
     );
   }
 
-  const saved = MOCK_PROPERTIES.filter(
-    property => property.status === 'available' &&
-      DEMO_FAVORITE_PROPERTY_IDS.includes(property.id)
-  );
+  if (favoritesLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center" role="status">
+        <span className="text-sm text-[#717171]">Loading saved properties...</span>
+      </div>
+    );
+  }
+
+  const saved = favoriteProperties.filter(property => property.status === 'available');
 
   return (
     <div className="min-h-screen bg-[#F7F7F5]">
@@ -47,7 +55,11 @@ export default function Favorites() {
           </p>
         </div>
 
-        {saved.length === 0 ? (
+        {favoritesError ? (
+          <p role="alert" className="rounded-xl bg-white p-5 text-sm text-[#E85D4A]">
+            {favoritesError}
+          </p>
+        ) : saved.length === 0 ? (
           <EmptyState
             title="No saved properties yet"
             description="Save properties you like and come back to them later."

@@ -3,30 +3,53 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import {
+  addFavorite as saveFavorite,
+  getFavorites as fetchFavorites,
+  removeFavorite as deleteFavorite,
+} from '../api/favorites';
+import { queryKeys } from '../queryKeys';
+import { useAuth } from './AuthContext';
 import { MOCK_ENQUIRIES, MOCK_PROPERTIES } from '../data/properties';
 
 const AppContext = createContext(undefined);
 
 export const AppProvider = ({ children }) => {
-  const [favorites, setFavorites] = useState([]);
+  const { user } = useAuth();
+  const userId = user?.id;
+  const queryClient = useQueryClient();
+  const favoritesQuery = useQuery({
+    queryKey: queryKeys.favorites(userId),
+    queryFn: fetchFavorites,
+    enabled: Boolean(userId),
+    retry: false,
+  });
+  const [favoritePendingIds, setFavoritePendingIds] = useState([]);
   const [enquiries, setEnquiries] = useState(MOCK_ENQUIRIES);
   const [managedProperties, setManagedProperties] = useState(MOCK_PROPERTIES);
   const [toasts, setToasts] = useState([]);
+  const pendingFavoriteIds = useRef(new Set());
+  const favoriteProperties = favoritesQuery.data ?? [];
+  const favorites = favoriteProperties.map(property => property.id);
+  const favoritesLoading = Boolean(userId && favoritesQuery.isPending);
+  const favoritesError = favoritesQuery.error
+    ? typeof favoritesQuery.error.response?.data?.message === 'string'
+      ? favoritesQuery.error.response.data.message
+      : 'Could not load your saved properties. Please try again.'
+    : null;
 
   const isFavorite = useCallback(
     propertyId => favorites.includes(propertyId),
     [favorites]
   );
-
-  const toggleFavorite = useCallback(propertyId => {
-    setFavorites(currentFavorites => (
-      currentFavorites.includes(propertyId)
-        ? currentFavorites.filter(id => id !== propertyId)
-        : [...currentFavorites, propertyId]
-    ));
-  }, []);
 
   const addEnquiry = useCallback(enquiry => {
     const newEnquiry = {
@@ -65,6 +88,48 @@ export const AppProvider = ({ children }) => {
     ]);
   }, []);
 
+  const favoriteMutation = useMutation({
+    mutationFn: ({ propertyId, removing }) => (
+      removing
+        ? deleteFavorite(propertyId).then(() => null)
+        : saveFavorite(propertyId)
+    ),
+    onSuccess: (property, { propertyId, removing, userId: mutationUserId }) => {
+      queryClient.setQueryData(queryKeys.favorites(mutationUserId), currentProperties => {
+        const properties = currentProperties ?? [];
+        return removing
+          ? properties.filter(item => item.id !== propertyId)
+          : [
+              property,
+              ...properties.filter(item => item.id !== propertyId),
+            ];
+      });
+      showToast(removing ? 'Removed from saved' : 'Saved to favorites', removing ? 'info' : 'success');
+    },
+    onError: error => {
+      const message = error.response?.data?.message;
+      showToast(
+        typeof message === 'string'
+          ? message
+          : 'Could not update saved properties. Please try again.',
+        'error'
+      );
+    },
+    onSettled: (_property, _error, { propertyId }) => {
+      pendingFavoriteIds.current.delete(propertyId);
+      setFavoritePendingIds(currentIds => currentIds.filter(id => id !== propertyId));
+    },
+  });
+
+  const toggleFavorite = useCallback(propertyId => {
+    if (!userId || favoritesLoading || pendingFavoriteIds.current.has(propertyId)) return;
+
+    const removing = favorites.includes(propertyId);
+    pendingFavoriteIds.current.add(propertyId);
+    setFavoritePendingIds(currentIds => [...currentIds, propertyId]);
+    favoriteMutation.mutate({ propertyId, removing, userId });
+  }, [favoriteMutation, favorites, favoritesLoading, userId]);
+
   useEffect(() => {
     if (toasts.length === 0) return undefined;
 
@@ -78,6 +143,10 @@ export const AppProvider = ({ children }) => {
     <AppContext.Provider
       value={{
         favorites,
+        favoriteProperties,
+        favoritePendingIds,
+        favoritesLoading,
+        favoritesError,
         enquiries,
         managedProperties,
         toasts,

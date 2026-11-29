@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   completeProfile as completeProfileUser,
   getCurrentUser as fetchCurrentUser,
@@ -7,101 +8,75 @@ import {
   register as registerUser,
   updateProfile as updateProfileUser,
 } from '../api/auth';
+import { queryKeys } from '../queryKeys';
 
 const AuthContext = createContext(undefined);
 
+async function fetchCurrentUserOrNull() {
+  try {
+    return await fetchCurrentUser();
+  } catch (error) {
+    if (error.response?.status === 401) return null;
+    throw error;
+  }
+}
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const queryClient = useQueryClient();
+  const {
+    data: user,
+    error,
+    isPending,
+    refetch: refetchCurrentUser,
+  } = useQuery({
+    queryKey: queryKeys.currentUser,
+    queryFn: fetchCurrentUserOrNull,
+    retry: false,
+  });
 
   const getCurrentUser = useCallback(async () => {
-    setLoading(true);
-    try {
-      const currentUser = await fetchCurrentUser();
-      setUser(currentUser);
-      setError(null);
-      return currentUser;
-    } catch (requestError) {
-      if (requestError.response?.status === 401) {
-        setUser(null);
-        setError(null);
-        return null;
-      }
-
-      setError(requestError);
-      throw requestError;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    fetchCurrentUser()
-      .then((currentUser) => {
-        if (active) {
-          setUser(currentUser);
-          setError(null);
-        }
-      })
-      .catch((requestError) => {
-        if (!active) return;
-        if (requestError.response?.status !== 401) {
-          setError(requestError);
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+    const result = await refetchCurrentUser();
+    if (result.error) throw result.error;
+    return result.data ?? null;
+  }, [refetchCurrentUser]);
 
   const login = async (email, password) => {
     const response = await loginUser(email, password);
-    setUser(response.user);
-    setError(null);
+    queryClient.setQueryData(queryKeys.currentUser, response.user);
+    queryClient.removeQueries({ queryKey: ['favorites'] });
     return response.user;
   };
 
   const register = async (userData) => {
     const response = await registerUser(userData);
-    setUser(response.user);
-    setError(null);
+    queryClient.setQueryData(queryKeys.currentUser, response.user);
+    queryClient.removeQueries({ queryKey: ['favorites'] });
     return response.user;
   };
 
   const completeProfile = async (profileData) => {
     const response = await completeProfileUser(profileData);
-    setUser(response.user);
-    setError(null);
+    queryClient.setQueryData(queryKeys.currentUser, response.user);
     return response.user;
   };
 
   const updateProfile = async (profileData) => {
     const response = await updateProfileUser(profileData);
-    setUser(response.user);
-    setError(null);
+    queryClient.setQueryData(queryKeys.currentUser, response.user);
     return response.user;
   };
 
   const logout = async () => {
     await logoutUser();
-    setUser(null);
-    setError(null);
+    queryClient.setQueryData(queryKeys.currentUser, null);
+    queryClient.removeQueries({ queryKey: ['favorites'] });
   };
 
   return (
     <AuthContext.Provider
       value={{
-        user,
-        loading,
+        user: user ?? null,
+        loading: isPending,
         error,
         login,
         register,
