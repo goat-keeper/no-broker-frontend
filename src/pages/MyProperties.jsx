@@ -10,10 +10,22 @@ const STATUS_COLORS = {
   sold: 'bg-[#717171]/10 text-[#717171]',
   inactive: 'bg-[#E5E5E5] text-[#717171]',
 };
+const PAGE_SIZE = 6;
+const PAGE_BUTTON_COUNT = 5;
 
 export default function MyProperties() {
-  const { managedProperties: properties, updatePropertyStatus } = useApp();
+  const {
+    managedProperties: properties,
+    managedPropertiesError,
+    updatePropertyStatus,
+  } = useApp();
   const [pendingRemoval, setPendingRemoval] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.ceil(properties.length / PAGE_SIZE);
+  const page = Math.min(currentPage, Math.max(totalPages, 1));
+  const pageStart = (page - 1) * PAGE_SIZE;
+  const visibleProperties = properties.slice(pageStart, pageStart + PAGE_SIZE);
+  const pageNumbers = getPageNumbers(totalPages, page);
 
   function updateStatus(id, status) {
     updatePropertyStatus(id, status);
@@ -46,8 +58,14 @@ export default function MyProperties() {
         </div>
 
         <div className="mb-6 rounded-xl border border-[#E5E5E5] bg-white p-4 text-sm text-slate-600">
-          Demo owner workspace · Changes are saved only in this browser. Marking a home sold, rented, or removed hides it from search, saved homes, and its public detail page.
+          New property listings are saved to your account. Status changes in this demo remain in this browser.
         </div>
+
+        {managedPropertiesError && (
+          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+            {managedPropertiesError}
+          </div>
+        )}
 
         {properties.length === 0 ? (
           <EmptyState
@@ -62,8 +80,12 @@ export default function MyProperties() {
             )}
           />
         ) : (
-          <div className="space-y-4">
-            {properties.map(property => (
+          <>
+            <p className="mb-3 text-sm text-[#717171]" role="status">
+              Showing {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, properties.length)} of {properties.length} listings
+            </p>
+            <div className="space-y-4">
+            {visibleProperties.map(property => (
               <div key={property.id} className="overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white transition-shadow hover:shadow-md">
                 <div className="flex gap-4 p-4">
                   <Link to={`/properties/${property.id}`} className="shrink-0">
@@ -165,9 +187,57 @@ export default function MyProperties() {
                 </div>
               </div>
             ))}
-          </div>
+            </div>
+            {totalPages > 1 && (
+              <nav className="mt-6 flex items-center justify-center gap-2" aria-label="Property listing pages">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(page - 1)}
+                  disabled={page === 1}
+                  className="rounded-lg border border-[#E5E5E5] px-3 py-2 text-sm text-[#717171] transition-colors hover:border-[#222222] disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Previous page"
+                >
+                  Previous
+                </button>
+                {pageNumbers.map(pageNumber => (
+                  <button
+                    key={pageNumber}
+                    type="button"
+                    onClick={() => setCurrentPage(pageNumber)}
+                    aria-current={pageNumber === page ? 'page' : undefined}
+                    aria-label={`Page ${pageNumber}`}
+                    className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                      pageNumber === page
+                        ? 'border-[#E85D4A] bg-[#E85D4A] text-white'
+                        : 'border-[#E5E5E5] text-[#717171] hover:border-[#222222]'
+                    }`}
+                  >
+                    {pageNumber}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(page + 1)}
+                  disabled={page === totalPages}
+                  className="rounded-lg border border-[#E5E5E5] px-3 py-2 text-sm text-[#717171] transition-colors hover:border-[#222222] disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Next page"
+                >
+                  Next
+                </button>
+              </nav>
+            )}
+          </>
         )}
       </div>
     </div>
   );
+}
+
+function getPageNumbers(totalPages, currentPage) {
+  const pageCount = Math.min(totalPages, PAGE_BUTTON_COUNT);
+  const firstPage = Math.max(
+    1,
+    Math.min(currentPage - Math.floor(PAGE_BUTTON_COUNT / 2), totalPages - pageCount + 1)
+  );
+  return Array.from({ length: pageCount }, (_, index) => firstPage + index);
 }

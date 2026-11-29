@@ -1,10 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { PROPERTY_TYPE_IMAGES } from '../data/properties';
 
-const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG'];
+const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG', 'Plot'];
 const FURNISHING_OPTIONS = ['Fully Furnished', 'Semi Furnished', 'Unfurnished'];
 const AMENITY_OPTIONS = [
   'Parking',
@@ -19,19 +18,23 @@ const AMENITY_OPTIONS = [
 const CITIES = ['Mumbai', 'Pune', 'Bangalore', 'Delhi', 'Hyderabad', 'Chennai'];
 const STEPS = ['intent', 'basic', 'price', 'location', 'furnishing', 'amenities', 'photos', 'preview'];
 const STEP_LABELS = ['Intent', 'Basic Info', 'Pricing', 'Location', 'Furnishing', 'Amenities', 'Photos', 'Review'];
+const MAX_PHOTOS = 10;
+const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export default function PostProperty() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { addManagedProperty, showToast } = useApp();
+  const { addManagedProperty, addingProperty, showToast } = useApp();
   const fileRef = useRef(null);
+  const imagesRef = useRef([]);
 
   const [step, setStep] = useState('intent');
   const [listingType, setListingType] = useState('rent');
   const [title, setTitle] = useState('');
   const [propertyType, setPropertyType] = useState('Apartment');
-  const [bedrooms, setBedrooms] = useState('2');
-  const [bathrooms, setBathrooms] = useState('2');
+  const [bedrooms, setBedrooms] = useState('');
+  const [bathrooms, setBathrooms] = useState('');
   const [area, setArea] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -47,6 +50,11 @@ export default function PostProperty() {
   const [images, setImages] = useState([]);
   const [coverIndex, setCoverIndex] = useState(0);
   const [published, setPublished] = useState(false);
+  imagesRef.current = images;
+
+  useEffect(() => () => {
+    imagesRef.current.forEach(image => URL.revokeObjectURL(image.preview));
+  }, []);
 
   const stepIndex = STEPS.indexOf(step);
   const progress = ((stepIndex + 1) / STEPS.length) * 100;
@@ -61,13 +69,36 @@ export default function PostProperty() {
 
   function handleImageUpload(event) {
     const files = Array.from(event.target.files || []);
-    const remaining = Math.max(0, 10 - images.length);
-    const newImages = files.slice(0, remaining).map(file => URL.createObjectURL(file));
+    const remaining = Math.max(0, MAX_PHOTOS - images.length);
+    const errors = [];
+    if (files.length > remaining) {
+      errors.push(`You can upload a maximum of ${MAX_PHOTOS} photos.`);
+    }
+
+    const validFiles = files.filter(file => {
+      if (!PHOTO_TYPES.includes(file.type)) {
+        errors.push('Photos must be JPG, PNG, or WebP images.');
+        return false;
+      }
+      if (file.size > MAX_PHOTO_SIZE) {
+        errors.push('Each photo must be 5MB or smaller.');
+        return false;
+      }
+      return true;
+    }).slice(0, remaining);
+    if (errors.length > 0) {
+      showToast([...new Set(errors)].join(' '), 'error');
+    }
+    const newImages = validFiles.map(file => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
     setImages(currentImages => [...currentImages, ...newImages]);
     event.target.value = '';
   }
 
   function removeImage(index) {
+    URL.revokeObjectURL(images[index].preview);
     setImages(currentImages => currentImages.filter((_, imageIndex) => imageIndex !== index));
     if (coverIndex >= index && coverIndex > 0) {
       setCoverIndex(coverIndex - 1);
@@ -75,6 +106,11 @@ export default function PostProperty() {
   }
 
   function nextStep() {
+    const error = validateStep(step);
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
     if (stepIndex < STEPS.length - 1) setStep(STEPS[stepIndex + 1]);
   }
 
@@ -82,43 +118,98 @@ export default function PostProperty() {
     if (stepIndex > 0) setStep(STEPS[stepIndex - 1]);
   }
 
-  function publish() {
+  function validateStep(stepToValidate) {
+    if (stepToValidate === 'basic') {
+      if (!title.trim()) return 'Property title is required.';
+      if (!propertyType) return 'Property type is required.';
+      if (bedrooms === '') return 'Bedrooms are required.';
+      if (bathrooms === '') return 'Bathrooms are required.';
+      if (!area || !Number.isFinite(Number(area)) || Number(area) <= 0) return 'Enter a valid property area.';
+      if (!description.trim()) return 'Description is required.';
+    }
+    if (stepToValidate === 'price') {
+      if (!price || !Number.isFinite(Number(price)) || Number(price) <= 0) {
+        return listingType === 'rent' ? 'Monthly rent is required.' : 'Sale price is required.';
+      }
+      if (listingType === 'rent' && (
+        securityDeposit === '' ||
+        !Number.isFinite(Number(securityDeposit)) ||
+        Number(securityDeposit) < 0
+      )) {
+        return 'Security deposit is required.';
+      }
+    }
+    if (stepToValidate === 'location') {
+      if (!city.trim()) return 'City is required.';
+      if (!locality.trim()) return 'Locality is required.';
+      if (!address.trim()) return 'Full address is required.';
+      if (!/^\d{6}$/.test(pincode)) return 'Pincode must contain exactly 6 digits.';
+    }
+    if (stepToValidate === 'furnishing' && !furnishing) {
+      return 'Furnishing status is required.';
+    }
+    if (stepToValidate === 'amenities' && amenities.length === 0) {
+      return 'Select at least one available amenity.';
+    }
+    if (stepToValidate === 'photos' && (images.length < 1 || images.length > MAX_PHOTOS)) {
+      return 'Add between 1 and 10 property photos.';
+    }
+    return null;
+  }
+
+  async function publish() {
     if (!user) {
       navigate('/login', { state: { from: '/post-property' } });
       return;
     }
 
-    addManagedProperty({
-      id: globalThis.crypto.randomUUID(),
-      listingType,
-      title: title.trim() || 'Untitled property',
-      propertyType,
-      city: city.trim(),
-      locality: locality.trim(),
-      address: address.trim(),
-      pincode: pincode.trim(),
-      bedrooms: Number(bedrooms),
-      bathrooms: Number(bathrooms),
-      area: Number(area) || 0,
-      furnishing,
-      description: description.trim(),
-      amenities,
-      images,
-      coverImage: images[coverIndex] || PROPERTY_TYPE_IMAGES[propertyType],
-      price: Number(price) || 0,
-      ...(listingType === 'rent'
-        ? {
-            securityDeposit: Number(securityDeposit) || 0,
-            availableFrom: availableFrom || undefined,
-          }
-        : { possessionStatus }),
-      status: 'available',
-      ownerName: user.fullname || 'Property Owner',
-      ownerPhone: user.phoneNumber,
-      ownerAvatar: user.profileImage || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&h=80&fit=crop&auto=format',
-      listedDate: new Date().toISOString().slice(0, 10),
-      enquiryCount: 0,
-    });
+    const stepsToValidate = STEPS.slice(1, 7);
+    for (const stepToValidate of stepsToValidate) {
+      const error = validateStep(stepToValidate);
+      if (error) {
+        setStep(stepToValidate);
+        showToast(error, 'error');
+        return;
+      }
+    }
+
+    try {
+      await addManagedProperty({
+        listingType,
+        title: title.trim(),
+        propertyType,
+        city: city.trim(),
+        locality: locality.trim(),
+        address: address.trim(),
+        pincode: pincode.trim(),
+        bedrooms: Number(bedrooms),
+        bathrooms: Number(bathrooms),
+        area: Number(area),
+        furnishing,
+        description: description.trim(),
+        amenities,
+        images: images.map(image => image.file),
+        coverIndex,
+        price: Number(price),
+        ...(listingType === 'rent'
+          ? {
+              securityDeposit: Number(securityDeposit),
+              availableFrom: availableFrom || undefined,
+            }
+          : { possessionStatus }),
+      });
+    } catch (error) {
+      const message = error.response?.data?.message;
+      showToast(
+        Array.isArray(message)
+          ? message.join(', ')
+          : typeof message === 'string'
+            ? message
+            : 'Could not publish your property. Please try again.',
+        'error'
+      );
+      return;
+    }
 
     setPublished(true);
     showToast('Property listed successfully!');
@@ -188,7 +279,7 @@ export default function PostProperty() {
         {step === 'basic' && (
           <StepCard title="Basic property information">
             <div className="space-y-4">
-              <Field label="Property title">
+              <Field label="Property title *">
                 <input value={title} onChange={event => setTitle(event.target.value)} placeholder="e.g. Modern 2 BHK Apartment in Andheri West" className={inputCls} />
               </Field>
               <Field label="Property type">
@@ -212,12 +303,14 @@ export default function PostProperty() {
               <div className="grid grid-cols-3 gap-4">
                 <Field label="Bedrooms">
                   <select value={bedrooms} onChange={event => setBedrooms(event.target.value)} className={inputCls}>
-                    {[1, 2, 3, 4, 5, 6].map(value => <option key={value}>{value}</option>)}
+                    <option value="">Select bedrooms</option>
+                    {[0, 1, 2, 3, 4, 5, 6].map(value => <option key={value}>{value}</option>)}
                   </select>
                 </Field>
                 <Field label="Bathrooms">
                   <select value={bathrooms} onChange={event => setBathrooms(event.target.value)} className={inputCls}>
-                    {[1, 2, 3, 4, 5].map(value => <option key={value}>{value}</option>)}
+                    <option value="">Select bathrooms</option>
+                    {[0, 1, 2, 3, 4, 5].map(value => <option key={value}>{value}</option>)}
                   </select>
                 </Field>
                 <Field label="Area (sq.ft)">
@@ -236,10 +329,10 @@ export default function PostProperty() {
             <div className="space-y-4">
               {listingType === 'rent' ? (
                 <>
-                  <Field label="Monthly Rent (₹)">
+                  <Field label="Monthly Rent (₹) *">
                     <input value={price} onChange={event => setPrice(event.target.value)} placeholder="28000" type="number" min="0" className={inputCls} />
                   </Field>
-                  <Field label="Security Deposit (₹)">
+                  <Field label="Security Deposit (₹) *">
                     <input value={securityDeposit} onChange={event => setSecurityDeposit(event.target.value)} placeholder="84000" type="number" min="0" className={inputCls} />
                   </Field>
                   <Field label="Available From">
@@ -278,7 +371,7 @@ export default function PostProperty() {
         {step === 'location' && (
           <StepCard title="Where is your property?">
             <div className="space-y-4">
-              <Field label="City">
+              <Field label="City *">
                 <div className="mb-3 flex flex-wrap gap-2">
                   {CITIES.map(cityOption => (
                     <button
@@ -297,14 +390,14 @@ export default function PostProperty() {
                 </div>
                 <input value={city} onChange={event => setCity(event.target.value)} placeholder="Or type city name..." className={inputCls} />
               </Field>
-              <Field label="Locality">
+              <Field label="Locality *">
                 <input value={locality} onChange={event => setLocality(event.target.value)} placeholder="e.g. Andheri West" className={inputCls} />
               </Field>
-              <Field label="Full Address">
+              <Field label="Full Address *">
                 <input value={address} onChange={event => setAddress(event.target.value)} placeholder="Building name, street, area" className={inputCls} />
               </Field>
-              <Field label="Pincode">
-                <input value={pincode} onChange={event => setPincode(event.target.value)} placeholder="400001" maxLength={6} className={inputCls} />
+              <Field label="Pincode *">
+                <input value={pincode} onChange={event => setPincode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="400001" inputMode="numeric" maxLength={6} className={inputCls} />
               </Field>
             </div>
           </StepCard>
@@ -372,7 +465,7 @@ export default function PostProperty() {
 
         {step === 'photos' && (
           <StepCard title="Add photos of your property">
-            <input ref={fileRef} type="file" accept="image/*" multiple onChange={handleImageUpload} className="hidden" />
+            <input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp" multiple onChange={handleImageUpload} className="hidden" />
             {images.length === 0 ? (
               <button
                 type="button"
@@ -385,14 +478,14 @@ export default function PostProperty() {
                   </svg>
                 </div>
                 <p className="text-sm font-medium text-[#222222]">Click to upload photos</p>
-                <p className="mt-1 text-xs text-[#717171]">Up to 10 images · JPG, PNG</p>
+                <p className="mt-1 text-xs text-[#717171]">At least 1 and up to 10 images · JPG, PNG, or WebP · 5MB max each</p>
               </button>
             ) : (
               <div>
                 <div className="mb-4 grid grid-cols-3 gap-3">
                   {images.map((image, index) => (
-                    <div key={image} className="group relative aspect-square overflow-hidden rounded-xl bg-[#F7F7F5]">
-                      <img src={image} alt={`Property ${index + 1}`} className="h-full w-full object-cover" />
+                    <div key={image.preview} className="group relative aspect-square overflow-hidden rounded-xl bg-[#F7F7F5]">
+                      <img src={image.preview} alt={`Property ${index + 1}`} className="h-full w-full object-cover" />
                       <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                         <button
                           type="button"
@@ -419,7 +512,7 @@ export default function PostProperty() {
                       )}
                     </div>
                   ))}
-                  {images.length < 10 && (
+                  {images.length < MAX_PHOTOS && (
                     <button
                       type="button"
                       onClick={() => fileRef.current?.click()}
@@ -432,7 +525,7 @@ export default function PostProperty() {
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-[#717171]">{images.length}/10 photos · Click to set cover</p>
+                <p className="text-xs text-[#717171]">{images.length}/{MAX_PHOTOS} photos · Click to set cover</p>
               </div>
             )}
           </StepCard>
@@ -442,7 +535,7 @@ export default function PostProperty() {
           <StepCard title="Review before publishing">
             <div className="overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white">
               {images.length > 0 ? (
-                <img src={images[coverIndex]} alt="Property cover" className="h-52 w-full object-cover" />
+                <img src={images[coverIndex]?.preview} alt="Property cover" className="h-52 w-full object-cover" />
               ) : (
                 <div className="flex h-52 w-full items-center justify-center bg-[#F7F7F5] text-[#717171]">
                   No photos added
@@ -500,12 +593,13 @@ export default function PostProperty() {
             <button
               type="button"
               onClick={publish}
-              className="flex items-center gap-2 rounded-xl bg-[#3A8F5C] px-8 py-3 font-semibold text-white transition-colors hover:bg-[#2d7048]"
+              disabled={addingProperty}
+              className="flex items-center gap-2 rounded-xl bg-[#3A8F5C] px-8 py-3 font-semibold text-white transition-colors hover:bg-[#2d7048] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
-              Publish Property
+              {addingProperty ? 'Publishing...' : 'Publish Property'}
             </button>
           ) : (
             <button

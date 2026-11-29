@@ -16,6 +16,10 @@ import {
   getFavorites as fetchFavorites,
   removeFavorite as deleteFavorite,
 } from '../api/favorites';
+import {
+  createProperty as createPropertyRequest,
+  getMyProperties,
+} from '../api/properties';
 import { queryKeys } from '../queryKeys';
 import { useAuth } from './AuthContext';
 import { MOCK_ENQUIRIES, MOCK_PROPERTIES } from '../data/properties';
@@ -32,14 +36,27 @@ export const AppProvider = ({ children }) => {
     enabled: Boolean(userId),
     retry: false,
   });
+  const managedPropertiesQuery = useQuery({
+    queryKey: queryKeys.managedProperties(userId),
+    queryFn: getMyProperties,
+    enabled: Boolean(userId),
+    retry: false,
+  });
   const [favoritePendingIds, setFavoritePendingIds] = useState([]);
   const [enquiries, setEnquiries] = useState(MOCK_ENQUIRIES);
-  const [managedProperties, setManagedProperties] = useState(MOCK_PROPERTIES);
+  const [propertyOverrides, setPropertyOverrides] = useState({});
   const [toasts, setToasts] = useState([]);
   const pendingFavoriteIds = useRef(new Set());
   const favoriteProperties = favoritesQuery.data ?? [];
   const favorites = favoriteProperties.map(property => property.id);
   const favoritesLoading = Boolean(userId && favoritesQuery.isPending);
+  const managedProperties = [
+    ...(managedPropertiesQuery.data ?? []),
+    ...MOCK_PROPERTIES,
+  ].map(property => ({
+    ...property,
+    ...(propertyOverrides[property.id] ?? {}),
+  }));
   const favoritesError = favoritesQuery.error
     ? typeof favoritesQuery.error.response?.data?.message === 'string'
       ? favoritesQuery.error.response.data.message
@@ -61,20 +78,33 @@ export const AppProvider = ({ children }) => {
     setEnquiries(currentEnquiries => [newEnquiry, ...currentEnquiries]);
   }, []);
 
-  const addManagedProperty = useCallback(property => {
-    setManagedProperties(currentProperties => [property, ...currentProperties]);
-  }, []);
+  const createPropertyMutation = useMutation({
+    mutationFn: ({ propertyData }) => createPropertyRequest(propertyData),
+    onSuccess: (property, { userId: mutationUserId }) => {
+      queryClient.setQueryData(
+        queryKeys.managedProperties(mutationUserId),
+        currentProperties => [property, ...(currentProperties ?? [])]
+      );
+    },
+  });
+
+  const addManagedProperty = useCallback(
+    propertyData => createPropertyMutation.mutateAsync({ propertyData, userId }),
+    [createPropertyMutation, userId]
+  );
 
   const updateManagedProperty = useCallback((propertyId, updates) => {
-    setManagedProperties(currentProperties => currentProperties.map(property => (
-      property.id === propertyId ? { ...property, ...updates } : property
-    )));
+    setPropertyOverrides(currentOverrides => ({
+      ...currentOverrides,
+      [propertyId]: { ...currentOverrides[propertyId], ...updates },
+    }));
   }, []);
 
   const updatePropertyStatus = useCallback((propertyId, status) => {
-    setManagedProperties(currentProperties => currentProperties.map(property => (
-      property.id === propertyId ? { ...property, status } : property
-    )));
+    setPropertyOverrides(currentOverrides => ({
+      ...currentOverrides,
+      [propertyId]: { ...currentOverrides[propertyId], status },
+    }));
   }, []);
 
   const dismissToast = useCallback(toastId => {
@@ -149,6 +179,13 @@ export const AppProvider = ({ children }) => {
         favoritesError,
         enquiries,
         managedProperties,
+        managedPropertiesLoading: Boolean(userId && managedPropertiesQuery.isPending),
+        managedPropertiesError: managedPropertiesQuery.error
+          ? typeof managedPropertiesQuery.error.response?.data?.message === 'string'
+            ? managedPropertiesQuery.error.response.data.message
+            : 'Could not load your properties. Please try again.'
+          : null,
+        addingProperty: createPropertyMutation.isPending,
         toasts,
         isFavorite,
         toggleFavorite,
