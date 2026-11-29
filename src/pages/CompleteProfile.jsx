@@ -1,35 +1,33 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const inputCls = "w-full border border-[#E5E5E5] rounded-xl px-4 py-3 text-sm text-[#222222] placeholder-[#717171] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]/20 focus:border-[#E85D4A] transition-all";
 
 export default function CompleteProfile() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { user, loading: authLoading, completeProfile } = useAuth();
   const fileInputRef = useRef(null);
 
-  // Data carried over from the Signup step
-  const { name, email, password } = location.state || {};
-
   const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // If someone lands here directly without signing up first, bounce back.
   useEffect(() => {
-    if (!name || !email || !password) {
+    if (!authLoading && !user) {
       navigate('/signup', { replace: true });
     }
-  }, [name, email, password, navigate]);
+  }, [authLoading, user, navigate]);
 
   function handlePhotoChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setError('Please select an image file.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Please select a JPG, PNG, or WebP image.');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -51,22 +49,37 @@ export default function CompleteProfile() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    if (phone.length !== 10) {
+      setError('Enter a 10-digit phone number.');
+      return;
+    }
+
+    setError('');
     setLoading(true);
 
-    // Dummy implementation - just navigate to home
-    setTimeout(() => {
-      console.log('Account created with:', {
-        name,
-        email,
-        phone,
-        password,
-        photo: photo ? photo.name : null
-      });
-      navigate('/');
+    try {
+      await completeProfile({ phone, address, profileImage: photo });
+      navigate('/', { replace: true });
+    } catch (completionError) {
+      const responseMessage = completionError.response?.data?.message;
+      setError(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(', ')
+          : responseMessage || completionError.message || 'Unable to save your profile.'
+      );
+    } finally {
       setLoading(false);
-    }, 600);
+    }
+  }
+
+  if (authLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center" role="status">
+        <span className="text-sm text-[#717171]">Loading your profile...</span>
+      </div>
+    );
   }
 
   return (
@@ -102,7 +115,7 @@ export default function CompleteProfile() {
           </div>
 
           <h1 className="text-2xl font-bold text-[#222222] mb-1">Complete your profile</h1>
-          <p className="text-sm text-[#717171] mb-8">Almost there, {name?.split(' ')[0] || 'there'}!</p>
+          <p className="text-sm text-[#717171] mb-8">Almost there, {user.fullname?.split(' ')[0] || 'there'}!</p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Profile photo upload */}
@@ -134,7 +147,7 @@ export default function CompleteProfile() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handlePhotoChange}
                 className="hidden"
               />
@@ -160,7 +173,7 @@ export default function CompleteProfile() {
                   </>
                 )}
               </div>
-              <p className="text-[11px] text-[#717171] mt-1">Optional · JPG or PNG, up to 5MB</p>
+              <p className="text-[11px] text-[#717171] mt-1">Optional · JPG, PNG, or WebP, up to 5MB</p>
             </div>
 
             <div>
@@ -169,8 +182,21 @@ export default function CompleteProfile() {
                 required
                 type="tel"
                 value={phone}
-                onChange={e => setPhone(e.target.value)}
-                placeholder="+91 98765 43210"
+                maxLength={10}
+                onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                placeholder="9876543210"
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium text-[#222222] block mb-1.5">Address</label>
+              <textarea
+                required
+                rows={3}
+                value={address}
+                onChange={e => setAddress(e.target.value)}
+                placeholder="Your current address"
                 className={inputCls}
               />
             </div>

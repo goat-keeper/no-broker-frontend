@@ -6,7 +6,7 @@ export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
 
   function protectNavigation(event, destination) {
     if (loading) {
@@ -25,10 +25,10 @@ export default function Navbar() {
     setMenuOpen(false);
   }
 
-  const navLink = (to, label) => (
+  const navLink = (to, label, requiresAuth = false) => (
     <Link
       to={to}
-      onClick={event => protectNavigation(event, to)}
+      onClick={requiresAuth ? event => protectNavigation(event, to) : undefined}
       className={`text-sm font-medium transition-colors ${
         location.pathname === to
           ? 'text-[#E85D4A]'
@@ -39,10 +39,7 @@ export default function Navbar() {
     </Link>
   );
 
-  async function handleLogout() {
-    await logout();
-    navigate('/');
-  }
+  const firstName = user?.fullname?.trim().split(/\s+/)[0];
 
   return (
     <nav className="sticky top-0 z-50 bg-white border-b border-[#E5E5E5]">
@@ -60,14 +57,13 @@ export default function Navbar() {
 
           {/* Desktop nav */}
           <div className="hidden md:flex items-center gap-7">
-            {navLink('/properties?type=buy', 'Buy')}
-            {navLink('/properties?type=rent', 'Rent')}
+            {navLink('/properties', 'Explore')}
             {user ? (
               <>
-                {navLink('/post-property', 'Post Property')}
-                {navLink('/favorites', 'Saved')}
-                {navLink('/my-properties', 'My Properties')}
-                {navLink('/enquiries', 'Enquiries')}
+                {navLink('/post-property', 'Post Property', true)}
+                {navLink('/favorites', 'Saved', true)}
+                {navLink('/my-properties', 'My Properties', true)}
+                {navLink('/enquiries', 'Enquiries', true)}
               </>
             ) : (
               <>
@@ -91,25 +87,16 @@ export default function Navbar() {
           {/* Auth buttons */}
           <div className="hidden md:flex items-center gap-3">
             {user ? (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center">
                 <Link
                   to="/profile"
                   onClick={event => protectNavigation(event, '/profile')}
-                  className="flex items-center gap-2"
+                  aria-label={`${firstName || 'User'} profile`}
+                  title={`${firstName || 'User'} profile`}
+                  className="flex items-center"
                 >
-                  <img
-                    src={user.profileImage || ''}
-                    alt={user.fullname}
-                    className="w-8 h-8 rounded-full object-cover"
-                  />
-                  <span className="text-sm font-medium text-[#222222]">{user.fullname?.split(' ')[0]}</span>
+                  <ProfileAvatar user={user} />
                 </Link>
-                <button
-                  onClick={handleLogout}
-                  className="text-sm font-medium text-[#717171] hover:text-[#222222] transition-colors"
-                >
-                  Logout
-                </button>
               </div>
             ) : (
               <>
@@ -151,18 +138,11 @@ export default function Navbar() {
         {menuOpen && (
           <div className="md:hidden border-t border-[#E5E5E5] py-4 flex flex-col gap-4">
             <Link
-              to="/properties?type=buy"
-              onClick={event => handleMobileNavigation(event, '/properties?type=buy')}
+              to="/properties"
+              onClick={() => setMenuOpen(false)}
               className="text-sm font-medium text-[#222222]"
             >
-              Buy
-            </Link>
-            <Link
-              to="/properties?type=rent"
-              onClick={event => handleMobileNavigation(event, '/properties?type=rent')}
-              className="text-sm font-medium text-[#222222]"
-            >
-              Rent
+              Explore
             </Link>
             <Link
               to="/post-property"
@@ -173,11 +153,21 @@ export default function Navbar() {
             </Link>
             {user ? (
               <>
+                <div className="flex items-center">
+                  <Link
+                    to="/profile"
+                    onClick={event => handleMobileNavigation(event, '/profile')}
+                    className="flex items-center gap-3"
+                  >
+                    <ProfileAvatar user={user} />
+                    <span className="text-sm font-medium text-[#222222]">
+                      {firstName || 'Profile'}
+                    </span>
+                  </Link>
+                </div>
                 <Link to="/favorites" onClick={event => handleMobileNavigation(event, '/favorites')} className="text-sm font-medium text-[#222222]">Saved</Link>
                 <Link to="/my-properties" onClick={event => handleMobileNavigation(event, '/my-properties')} className="text-sm font-medium text-[#222222]">My Properties</Link>
                 <Link to="/enquiries" onClick={event => handleMobileNavigation(event, '/enquiries')} className="text-sm font-medium text-[#222222]">Enquiries</Link>
-                <Link to="/profile" onClick={event => handleMobileNavigation(event, '/profile')} className="text-sm font-medium text-[#222222]">Profile</Link>
-                <button onClick={() => { handleLogout(); setMenuOpen(false); }} className="text-sm font-medium text-left text-[#717171]">Logout</button>
               </>
             ) : (
               <div className="flex gap-3 pt-2">
@@ -189,6 +179,30 @@ export default function Navbar() {
         )}
       </div>
     </nav>
+  );
+}
+
+function ProfileAvatar({ user }) {
+  const firstNameInitial = user.fullname?.trim().split(/\s+/)[0]?.charAt(0).toUpperCase();
+
+  if (user.profileImage) {
+    return (
+      <img
+        src={user.profileImage}
+        alt=""
+        className="h-9 w-9 rounded-full object-cover"
+      />
+    );
+  }
+
+  return (
+    <span
+      role="img"
+      aria-label={`${firstNameInitial || 'User'} profile icon`}
+      className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E85D4A] text-sm font-semibold text-white"
+    >
+      {firstNameInitial || '?'}
+    </span>
   );
 }
 

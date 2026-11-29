@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import PropertyCard from '../components/PropertyCard';
-import { MOCK_PROPERTIES, CITIES, PROPERTY_TYPE_IMAGES } from '../data/properties';
+import { CITIES, PROPERTY_TYPE_IMAGES } from '../data/properties';
 import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
 
 const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG'];
 
 export default function Landing() {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
+  const { managedProperties } = useApp();
   const [intent, setIntent] = useState('rent');
   const [city, setCity] = useState('');
   const [propertyType, setPropertyType] = useState('');
@@ -21,12 +23,6 @@ export default function Landing() {
     if (propertyType) params.set('propertyType', propertyType);
     if (budget) params.set('budget', budget);
     const destination = `/properties?${params.toString()}`;
-
-    if (authLoading) return;
-    if (!user) {
-      navigate('/login', { state: { from: destination } });
-      return;
-    }
 
     navigate(destination);
   }
@@ -43,7 +39,9 @@ export default function Landing() {
     }
   }
 
-  const recentProperties = MOCK_PROPERTIES.slice(0, 6);
+  const recentProperties = managedProperties
+    .filter(property => property.status === 'available')
+    .slice(0, 6);
 
   return (
     <div>
@@ -75,14 +73,7 @@ export default function Landing() {
               {['rent', 'buy'].map(t => (
                 <button
                   key={t}
-                  onClick={() => {
-                    if (authLoading) return;
-                    if (!user) {
-                      navigate('/login', { state: { from: `/properties?type=${t}` } });
-                      return;
-                    }
-                    setIntent(t);
-                  }}
+                  onClick={() => setIntent(t)}
                   className={`px-5 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
                     intent === t
                       ? 'bg-[#E85D4A] text-white shadow-sm'
@@ -190,7 +181,6 @@ export default function Landing() {
                 <Link
                   key={c.name}
                   to={destination}
-                  onClick={event => protectNavigation(event, destination)}
                   className="group relative rounded-2xl overflow-hidden aspect-[3/4] bg-[#F7F7F5] img-zoom-container"
                 >
                   <img src={c.image} alt={c.name} className="w-full h-full object-cover" loading="lazy" />
@@ -228,7 +218,6 @@ export default function Landing() {
                 <p className="text-sm text-[#717171] mb-5">Explore rental homes in your preferred location.</p>
                 <Link
                   to="/properties?type=rent"
-                  onClick={event => protectNavigation(event, '/properties?type=rent')}
                   className="inline-flex items-center gap-2 bg-[#222222] text-white text-sm font-semibold px-5 py-3 rounded-xl hover:bg-[#E85D4A] transition-colors"
                 >
                   Explore rentals
@@ -254,7 +243,6 @@ export default function Landing() {
                 <p className="text-sm text-[#717171] mb-5">Discover properties for sale that fit your budget.</p>
                 <Link
                   to="/properties?type=buy"
-                  onClick={event => protectNavigation(event, '/properties?type=buy')}
                   className="inline-flex items-center gap-2 bg-[#222222] text-white text-sm font-semibold px-5 py-3 rounded-xl hover:bg-[#E85D4A] transition-colors"
                 >
                   Explore properties
@@ -281,7 +269,6 @@ export default function Landing() {
                 <Link
                   key={type}
                   to={destination}
-                  onClick={event => protectNavigation(event, destination)}
                   className="group relative rounded-2xl overflow-hidden aspect-square bg-[#F7F7F5] img-zoom-container border border-[#E5E5E5] hover:border-[#E85D4A] transition-colors"
                 >
                   <img
@@ -311,7 +298,6 @@ export default function Landing() {
             </div>
             <Link
               to="/properties"
-              onClick={event => protectNavigation(event, '/properties')}
               className="hidden sm:inline-flex items-center gap-2 text-sm font-semibold text-[#E85D4A] hover:underline"
             >
               View all
@@ -330,7 +316,6 @@ export default function Landing() {
           <div className="mt-8 text-center">
             <Link
               to="/properties"
-              onClick={event => protectNavigation(event, '/properties')}
               className="inline-flex items-center gap-2 border-2 border-[#222222] text-[#222222] text-sm font-semibold px-6 py-3 rounded-xl hover:bg-[#222222] hover:text-white transition-colors"
             >
               View all properties

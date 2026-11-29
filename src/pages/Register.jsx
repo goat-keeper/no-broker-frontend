@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const inputCls = "w-full border border-[#E5E5E5] rounded-xl px-4 py-3 text-sm text-[#222222] placeholder-[#717171] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]/20 focus:border-[#E85D4A] transition-all";
 
 export default function Signup() {
   const navigate = useNavigate();
+  const { register } = useAuth();
 
+  const [username, setUsername] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -13,7 +16,7 @@ export default function Signup() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (password !== confirm) {
       setError('Passwords do not match.');
@@ -22,12 +25,20 @@ export default function Signup() {
     setError('');
     setLoading(true);
 
-    // Dummy implementation - navigate to next step after delay
-    setTimeout(() => {
-      console.log('Signup step 1 with:', { name, email, password });
-      navigate('/complete-profile', { state: { name, email, password } });
+    try {
+      await register({ username, fullname: name, email, password });
+      navigate('/complete-profile', { replace: true });
+    } catch (signupError) {
+      const responseMessage = signupError.response?.data?.message;
+      const validationMessages = signupError.issues?.map(issue => issue.message);
+      setError(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(', ')
+          : responseMessage || validationMessages?.join(', ') || signupError.message || 'Unable to create your account.'
+      );
+    } finally {
       setLoading(false);
-    }, 600);
+    }
   }
 
   return (
@@ -73,6 +84,19 @@ export default function Signup() {
                 value={name}
                 onChange={e => setName(e.target.value)}
                 placeholder="Aisha Patel"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-[#222222] block mb-1.5">Username</label>
+              <input
+                required
+                minLength={3}
+                maxLength={30}
+                autoComplete="username"
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                placeholder="aishapatel"
                 className={inputCls}
               />
             </div>

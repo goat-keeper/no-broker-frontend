@@ -1,24 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { formatPrice } from '../data/properties';
 import { useAuth } from '../context/AuthContext';
+import { useApp } from '../context/AppContext';
 
 export default function PropertyCard({ property, className = '' }) {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const fav = false; // Dummy - would use useApp() isFavorite(property.id) with real context
+  const { isFavorite, toggleFavorite, showToast } = useApp();
+  const fav = isFavorite(property.id);
   const destination = `/properties/${property.id}`;
-
-  function protectCardNavigation(event) {
-    if (loading) {
-      event.preventDefault();
-      return;
-    }
-
-    if (!user) {
-      event.preventDefault();
-      navigate('/login', { state: { from: destination } });
-    }
-  }
 
   function handleFav(e) {
     e.preventDefault();
@@ -29,12 +19,12 @@ export default function PropertyCard({ property, className = '' }) {
       return;
     }
 
-    console.log('Toggle favorite for property:', property.id);
-    // Dummy implementation - would call toggleFavorite and showToast
+    toggleFavorite(property.id);
+    showToast(fav ? 'Removed from saved' : 'Saved to favorites', fav ? 'info' : 'success');
   }
 
   return (
-    <Link to={destination} onClick={protectCardNavigation} className={`group block bg-white rounded-2xl overflow-hidden border border-[#E5E5E5] hover:shadow-xl hover:border-transparent transition-all duration-300 ${className}`}>
+    <Link to={destination} className={`group block bg-white rounded-2xl overflow-hidden border border-[#E5E5E5] hover:shadow-xl hover:border-transparent transition-all duration-300 ${className}`}>
       {/* Image */}
       <div className="relative img-zoom-container aspect-[4/3] bg-[#F7F7F5]">
         <img
@@ -101,9 +91,6 @@ export default function PropertyCard({ property, className = '' }) {
             <span className="text-lg font-bold text-[#222222]">
               {formatPrice(property.price, property.listingType)}
             </span>
-            {property.listingType === 'rent' && (
-              <span className="text-xs text-[#717171] ml-1">/ month</span>
-            )}
           </div>
           <span className="text-xs text-[#717171] capitalize">{property.furnishing.split(' ')[0]}</span>
         </div>

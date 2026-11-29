@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  completeProfile as completeProfileUser,
   getCurrentUser as fetchCurrentUser,
   login as loginUser,
   logout as logoutUser,
   register as registerUser,
+  updateProfile as updateProfileUser,
 } from '../api/auth';
 
 const AuthContext = createContext(undefined);
@@ -75,6 +77,20 @@ export const AuthProvider = ({ children }) => {
     return response.user;
   };
 
+  const completeProfile = async (profileData) => {
+    const response = await completeProfileUser(profileData);
+    setUser(response.user);
+    setError(null);
+    return response.user;
+  };
+
+  const updateProfile = async (profileData) => {
+    const response = await updateProfileUser(profileData);
+    setUser(response.user);
+    setError(null);
+    return response.user;
+  };
+
   const logout = async () => {
     await logoutUser();
     setUser(null);
@@ -83,7 +99,17 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, error, login, register, logout, getCurrentUser }}
+      value={{
+        user,
+        loading,
+        error,
+        login,
+        register,
+        completeProfile,
+        updateProfile,
+        logout,
+        getCurrentUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

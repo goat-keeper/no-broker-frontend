@@ -14,6 +14,33 @@ export const register = async (userData) => {
   return response.data;
 };
 
+export const completeProfile = async ({ phone, address, profileImage }) => {
+  const formData = new FormData();
+  formData.append("phone", phone);
+  formData.append("address", address);
+  if (profileImage) {
+    formData.append("profileImage", profileImage);
+  }
+
+  const response = await axiosInstance.put("/auth/complete-profile", formData);
+  return response.data;
+};
+
+export const updateProfile = async ({ fullname, email, phoneNumber, profileImage }) => {
+  const formData = new FormData();
+  formData.append("fullname", fullname);
+  formData.append("email", email);
+  if (phoneNumber) {
+    formData.append("phoneNumber", phoneNumber);
+  }
+  if (profileImage) {
+    formData.append("profileImage", profileImage);
+  }
+
+  const response = await axiosInstance.put("/auth/profile", formData);
+  return response.data;
+};
+
 export const logout = async () => {
   await axiosInstance.post("/auth/logout");
 };
