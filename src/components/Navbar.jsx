@@ -1,17 +1,34 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user, loading, logout } = useAuth();
 
-  // Dummy user state - set to null (logged out) or a user object (logged in)
-  const user = null;
+  function protectNavigation(event, destination) {
+    if (loading) {
+      event.preventDefault();
+      return;
+    }
+
+    if (!user) {
+      event.preventDefault();
+      navigate('/login', { state: { from: destination } });
+    }
+  }
+
+  function handleMobileNavigation(event, destination) {
+    protectNavigation(event, destination);
+    setMenuOpen(false);
+  }
 
   const navLink = (to, label) => (
     <Link
       to={to}
+      onClick={event => protectNavigation(event, to)}
       className={`text-sm font-medium transition-colors ${
         location.pathname === to
           ? 'text-[#E85D4A]'
@@ -22,9 +39,9 @@ export default function Navbar() {
     </Link>
   );
 
-  function handleLogout() {
-    console.log('Logout clicked');
-    // Dummy implementation - would call real logout with context
+  async function handleLogout() {
+    await logout();
+    navigate('/');
   }
 
   return (
@@ -56,12 +73,13 @@ export default function Navbar() {
               <>
                 <Link
                   to="/post-property"
+                  onClick={event => protectNavigation(event, '/post-property')}
                   className="text-sm font-medium text-[#222222] hover:text-[#E85D4A] transition-colors"
                 >
                   Sell / Post Property
                 </Link>
                 <button
-                  onClick={() => navigate('/favorites')}
+                  onClick={event => protectNavigation(event, '/favorites')}
                   className="text-sm font-medium text-[#222222] hover:text-[#E85D4A] transition-colors flex items-center gap-1"
                 >
                   <HeartIcon /> Favorites
@@ -74,13 +92,17 @@ export default function Navbar() {
           <div className="hidden md:flex items-center gap-3">
             {user ? (
               <div className="flex items-center gap-3">
-                <Link to="/profile" className="flex items-center gap-2">
+                <Link
+                  to="/profile"
+                  onClick={event => protectNavigation(event, '/profile')}
+                  className="flex items-center gap-2"
+                >
                   <img
-                    src={user.avatar}
-                    alt={user.name}
+                    src={user.profileImage || ''}
+                    alt={user.fullname}
                     className="w-8 h-8 rounded-full object-cover"
                   />
-                  <span className="text-sm font-medium text-[#222222]">{user.name.split(' ')[0]}</span>
+                  <span className="text-sm font-medium text-[#222222]">{user.fullname?.split(' ')[0]}</span>
                 </Link>
                 <button
                   onClick={handleLogout}
@@ -128,15 +150,33 @@ export default function Navbar() {
         {/* Mobile dropdown */}
         {menuOpen && (
           <div className="md:hidden border-t border-[#E5E5E5] py-4 flex flex-col gap-4">
-            <Link to="/properties?type=buy" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">Buy</Link>
-            <Link to="/properties?type=rent" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">Rent</Link>
-            <Link to="/post-property" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">Post Property</Link>
+            <Link
+              to="/properties?type=buy"
+              onClick={event => handleMobileNavigation(event, '/properties?type=buy')}
+              className="text-sm font-medium text-[#222222]"
+            >
+              Buy
+            </Link>
+            <Link
+              to="/properties?type=rent"
+              onClick={event => handleMobileNavigation(event, '/properties?type=rent')}
+              className="text-sm font-medium text-[#222222]"
+            >
+              Rent
+            </Link>
+            <Link
+              to="/post-property"
+              onClick={event => handleMobileNavigation(event, '/post-property')}
+              className="text-sm font-medium text-[#222222]"
+            >
+              Post Property
+            </Link>
             {user ? (
               <>
-                <Link to="/favorites" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">Saved</Link>
-                <Link to="/my-properties" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">My Properties</Link>
-                <Link to="/enquiries" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">Enquiries</Link>
-                <Link to="/profile" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-[#222222]">Profile</Link>
+                <Link to="/favorites" onClick={event => handleMobileNavigation(event, '/favorites')} className="text-sm font-medium text-[#222222]">Saved</Link>
+                <Link to="/my-properties" onClick={event => handleMobileNavigation(event, '/my-properties')} className="text-sm font-medium text-[#222222]">My Properties</Link>
+                <Link to="/enquiries" onClick={event => handleMobileNavigation(event, '/enquiries')} className="text-sm font-medium text-[#222222]">Enquiries</Link>
+                <Link to="/profile" onClick={event => handleMobileNavigation(event, '/profile')} className="text-sm font-medium text-[#222222]">Profile</Link>
                 <button onClick={() => { handleLogout(); setMenuOpen(false); }} className="text-sm font-medium text-left text-[#717171]">Logout</button>
               </>
             ) : (

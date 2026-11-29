@@ -1,18 +1,40 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { formatPrice } from '../data/properties';
+import { useAuth } from '../context/AuthContext';
 
 export default function PropertyCard({ property, className = '' }) {
+  const navigate = useNavigate();
+  const { user, loading } = useAuth();
   const fav = false; // Dummy - would use useApp() isFavorite(property.id) with real context
+  const destination = `/properties/${property.id}`;
+
+  function protectCardNavigation(event) {
+    if (loading) {
+      event.preventDefault();
+      return;
+    }
+
+    if (!user) {
+      event.preventDefault();
+      navigate('/login', { state: { from: destination } });
+    }
+  }
 
   function handleFav(e) {
     e.preventDefault();
     e.stopPropagation();
+    if (loading) return;
+    if (!user) {
+      navigate('/login', { state: { from: '/favorites' } });
+      return;
+    }
+
     console.log('Toggle favorite for property:', property.id);
     // Dummy implementation - would call toggleFavorite and showToast
   }
 
   return (
-    <Link to={`/properties/${property.id}`} className={`group block bg-white rounded-2xl overflow-hidden border border-[#E5E5E5] hover:shadow-xl hover:border-transparent transition-all duration-300 ${className}`}>
+    <Link to={destination} onClick={protectCardNavigation} className={`group block bg-white rounded-2xl overflow-hidden border border-[#E5E5E5] hover:shadow-xl hover:border-transparent transition-all duration-300 ${className}`}>
       {/* Image */}
       <div className="relative img-zoom-container aspect-[4/3] bg-[#F7F7F5]">
         <img

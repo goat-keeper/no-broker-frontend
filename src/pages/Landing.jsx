@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import PropertyCard from '../components/PropertyCard';
 import { MOCK_PROPERTIES, CITIES, PROPERTY_TYPE_IMAGES } from '../data/properties';
+import { useAuth } from '../context/AuthContext';
 
 const PROPERTY_TYPES = ['Apartment', 'Independent House', 'Villa', 'Room', 'PG'];
 
 export default function Landing() {
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
   const [intent, setIntent] = useState('rent');
   const [city, setCity] = useState('');
   const [propertyType, setPropertyType] = useState('');
@@ -18,7 +20,27 @@ export default function Landing() {
     if (city) params.set('city', city);
     if (propertyType) params.set('propertyType', propertyType);
     if (budget) params.set('budget', budget);
-    navigate(`/properties?${params.toString()}`);
+    const destination = `/properties?${params.toString()}`;
+
+    if (authLoading) return;
+    if (!user) {
+      navigate('/login', { state: { from: destination } });
+      return;
+    }
+
+    navigate(destination);
+  }
+
+  function protectNavigation(event, destination) {
+    if (authLoading) {
+      event.preventDefault();
+      return;
+    }
+
+    if (!user) {
+      event.preventDefault();
+      navigate('/login', { state: { from: destination } });
+    }
   }
 
   const recentProperties = MOCK_PROPERTIES.slice(0, 6);
@@ -53,7 +75,14 @@ export default function Landing() {
               {['rent', 'buy'].map(t => (
                 <button
                   key={t}
-                  onClick={() => setIntent(t)}
+                  onClick={() => {
+                    if (authLoading) return;
+                    if (!user) {
+                      navigate('/login', { state: { from: `/properties?type=${t}` } });
+                      return;
+                    }
+                    setIntent(t);
+                  }}
                   className={`px-5 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
                     intent === t
                       ? 'bg-[#E85D4A] text-white shadow-sm'
@@ -155,20 +184,24 @@ export default function Landing() {
             <p className="text-[#717171] mt-2">Find your next home in India's top cities.</p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            {CITIES.map(c => (
-              <Link
-                key={c.name}
-                to={`/properties?city=${c.name}`}
-                className="group relative rounded-2xl overflow-hidden aspect-[3/4] bg-[#F7F7F5] img-zoom-container"
-              >
-                <img src={c.image} alt={c.name} className="w-full h-full object-cover" loading="lazy" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-4">
-                  <p className="text-white font-semibold text-sm">{c.name}</p>
-                  <p className="text-white/70 text-xs">{c.count.toLocaleString()} properties</p>
-                </div>
-              </Link>
-            ))}
+            {CITIES.map(c => {
+              const destination = `/properties?city=${encodeURIComponent(c.name)}`;
+              return (
+                <Link
+                  key={c.name}
+                  to={destination}
+                  onClick={event => protectNavigation(event, destination)}
+                  className="group relative rounded-2xl overflow-hidden aspect-[3/4] bg-[#F7F7F5] img-zoom-container"
+                >
+                  <img src={c.image} alt={c.name} className="w-full h-full object-cover" loading="lazy" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                  <div className="absolute bottom-0 left-0 right-0 p-4">
+                    <p className="text-white font-semibold text-sm">{c.name}</p>
+                    <p className="text-white/70 text-xs">{c.count.toLocaleString()} properties</p>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -195,6 +228,7 @@ export default function Landing() {
                 <p className="text-sm text-[#717171] mb-5">Explore rental homes in your preferred location.</p>
                 <Link
                   to="/properties?type=rent"
+                  onClick={event => protectNavigation(event, '/properties?type=rent')}
                   className="inline-flex items-center gap-2 bg-[#222222] text-white text-sm font-semibold px-5 py-3 rounded-xl hover:bg-[#E85D4A] transition-colors"
                 >
                   Explore rentals
@@ -220,6 +254,7 @@ export default function Landing() {
                 <p className="text-sm text-[#717171] mb-5">Discover properties for sale that fit your budget.</p>
                 <Link
                   to="/properties?type=buy"
+                  onClick={event => protectNavigation(event, '/properties?type=buy')}
                   className="inline-flex items-center gap-2 bg-[#222222] text-white text-sm font-semibold px-5 py-3 rounded-xl hover:bg-[#E85D4A] transition-colors"
                 >
                   Explore properties
@@ -240,24 +275,28 @@ export default function Landing() {
             <h2 className="text-3xl font-bold text-[#222222]">Explore by property type</h2>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {PROPERTY_TYPES.map(type => (
-              <Link
-                key={type}
-                to={`/properties?propertyType=${encodeURIComponent(type)}`}
-                className="group relative rounded-2xl overflow-hidden aspect-square bg-[#F7F7F5] img-zoom-container border border-[#E5E5E5] hover:border-[#E85D4A] transition-colors"
-              >
-                <img
-                  src={PROPERTY_TYPE_IMAGES[type]}
-                  alt={type}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-4">
-                  <p className="text-white font-semibold text-sm">{type}</p>
-                </div>
-              </Link>
-            ))}
+            {PROPERTY_TYPES.map(type => {
+              const destination = `/properties?propertyType=${encodeURIComponent(type)}`;
+              return (
+                <Link
+                  key={type}
+                  to={destination}
+                  onClick={event => protectNavigation(event, destination)}
+                  className="group relative rounded-2xl overflow-hidden aspect-square bg-[#F7F7F5] img-zoom-container border border-[#E5E5E5] hover:border-[#E85D4A] transition-colors"
+                >
+                  <img
+                    src={PROPERTY_TYPE_IMAGES[type]}
+                    alt={type}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
+                  <div className="absolute bottom-0 left-0 right-0 p-4">
+                    <p className="text-white font-semibold text-sm">{type}</p>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -272,6 +311,7 @@ export default function Landing() {
             </div>
             <Link
               to="/properties"
+              onClick={event => protectNavigation(event, '/properties')}
               className="hidden sm:inline-flex items-center gap-2 text-sm font-semibold text-[#E85D4A] hover:underline"
             >
               View all
@@ -290,6 +330,7 @@ export default function Landing() {
           <div className="mt-8 text-center">
             <Link
               to="/properties"
+              onClick={event => protectNavigation(event, '/properties')}
               className="inline-flex items-center gap-2 border-2 border-[#222222] text-[#222222] text-sm font-semibold px-6 py-3 rounded-xl hover:bg-[#222222] hover:text-white transition-colors"
             >
               View all properties
@@ -314,6 +355,7 @@ export default function Landing() {
           </p>
           <Link
             to="/post-property"
+            onClick={event => protectNavigation(event, '/post-property')}
             className="inline-flex items-center gap-2 bg-[#E85D4A] text-white font-semibold px-8 py-4 rounded-xl text-lg hover:bg-[#cf4a38] transition-colors"
           >
             Post Your Property

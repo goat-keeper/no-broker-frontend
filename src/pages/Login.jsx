@@ -1,26 +1,37 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const inputCls = "w-full border border-[#E5E5E5] rounded-xl px-4 py-3 text-sm text-[#222222] placeholder-[#717171] focus:outline-none focus:ring-2 focus:ring-[#E85D4A]/20 focus:border-[#E85D4A] transition-all";
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    // Dummy implementation - just navigate after delay
-    setTimeout(() => {
-      console.log('Login attempt with:', { email, password });
-      navigate('/');
+    try {
+      await login(email, password);
+      const destination = location.state?.from;
+      navigate(typeof destination === 'string' ? destination : '/', { replace: true });
+    } catch (loginError) {
+      const responseMessage = loginError.response?.data?.message;
+      setError(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(', ')
+          : responseMessage || loginError.message || 'Unable to log in. Please try again.'
+      );
+    } finally {
       setLoading(false);
-    }, 600);
+    }
   }
 
   return (
@@ -108,9 +119,6 @@ export default function Login() {
             <Link to="/signup" className="text-[#E85D4A] font-semibold hover:underline">Create Account</Link>
           </p>
 
-          <div className="mt-6 p-4 bg-[#F7F7F5] rounded-xl">
-            <p className="text-xs text-[#717171] text-center">Demo: enter any email to log in instantly</p>
-          </div>
         </div>
       </div>
     </div>
