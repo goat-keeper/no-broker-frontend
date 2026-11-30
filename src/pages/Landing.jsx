@@ -60,7 +60,6 @@ export default function Landing() {
 
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="max-w-2xl">
-            <p className="text-[#E85D4A] font-semibold text-sm uppercase tracking-widest mb-4">No Brokerage · No Middlemen</p>
             <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold text-white leading-tight mb-6">
               Find a place<br />to call home.
             </h1>
@@ -158,15 +157,6 @@ export default function Landing() {
             </form>
           </div>
 
-          {/* Quick stats */}
-          <div className="flex items-center gap-6 mt-8">
-            {[['50,000+', 'Properties'], ['200+', 'Cities'], ['0', 'Brokerage']].map(([n, l]) => (
-              <div key={l} className="text-white">
-                <div className="text-2xl font-bold">{n}</div>
-                <div className="text-sm text-white/60">{l}</div>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
 
